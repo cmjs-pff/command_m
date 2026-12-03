@@ -1,0 +1,311 @@
+1.监控发送错误数
+2.力位混控模式
+watch -n 0.2 'ip -details link show can0 | grep -E "state|berr-counter"'
+
+
+# ① source ROS 系统
+source /opt/ros/humble/setup.bash
+
+# ② 进入工作空间并 source 本包
+cd ~/ROS2_L/ros2_ws/motor_test/motorts_test/motor_ts/encos_driver
+source install/setup.bash
+
+ip link show can0
+
+sudo ip link set can0 down
+sudo ip link set can0 type can bitrate 1000000 sample-point 0.765
+sudo ip link set can0 up
+sleep 0.5
+ip link show can0 | grep UP
+
+sudo -E bash -c '
+source /opt/ros/humble/setup.bash
+source '"$HOME"'/ROS2_L/ros2_ws/motor_test/motorts_test/motor_ts/encos_driver/install/setup.bash
+ros2 run encos_driver encos_joint_driver
+'
+sudo setcap 'cap_net_raw,cap_net_admin+eip' $(which ros2)   # 不推荐，影响全局
+# 或者写 udev 规则给 can0 非 root rw —— 见文末附录
+
+source /opt/ros/humble/setup.bash
+cd ~/ROS2_L/ros2_ws/motor_test/motorts_test/motor_ts/encos_driver
+
+
+source install/setup.bash
+
+
+rm -rf build install log
+
+colcon build --packages-select encos_driver
+
+source /opt/ros/humble/setup.bash & source install/setup.bash
+
+ros2 run encos_driver encos_joint_driver
+ros2 run encos_driver encos_joint_sub
+ros2 run encos_driver encos_joint_client
+
+ros2 launch encos_driver encos_joint.launch.py
+
+ros2 service call /joint_control encos_driver/srv/JointControl "{motor_id: 4, is_relative: false, target_deg: 10.0, speed_rpm: 30.0}"
+
+
+----------------------------
+ros2 service call /joint_control encos_driver/srv/JointControl "{motor_id: 4, control_mode: 0, target_deg: 0.0, kp: 50.0, kd: 2, feed_torque_nm: 0, target_vel_radps: 2}"
+
+ros2 service call /joint_control encos_driver/srv/JointControl "{motor_id: 4, control_mode: 1, is_relative: false, target_deg: 0.0, speed_rpm: 20.0}"
+
+ros2 service call /joint_control encos_driver/srv/JointControl "{motor_id: 4, control_mode: 2, speed_rpm: 2.0}"
+
+
+
+----------------------------
+
+can0 免 sudo
+echo 'KERNEL=="can0", SUBSYSTEM=="net", MODE="0666"' | \
+  sudo tee /etc/udev/rules.d/90-can.rules
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+
+
+# 查看节点
+ros2 node list
+# 查看服务
+ros2 service list
+# 查看话题
+ros2 topic list
+# 实时看关节状态
+ros2 topic echo /joint_states
+# 反馈频率（应接近 100Hz，双电机各一帧则 ~200Hz）
+ros2 topic hz /joint_states
+# 看 CAN 原始帧
+sudo candump can0
+# 指定只看某 ID 的帧
+sudo candump can0,004:7FF,00B:7FF
+
+====================================
+
+# 加载mttcan内核模块
+sudo modprobe mttcan
+# 查看网络设备，确认can0出现
+ip link
+
+
+
+# 关闭can0
+sudo ip link set can0 down
+# 设置波特率、采样点
+sudo ip link set can0 type can bitrate 1000000 sample-point 0.765
+# 启用can0
+sudo ip link set can0 up
+# 查看总线状态，看error计数器
+ip -details link show can0
+
+
+调试工具：
+sudo apt update
+sudo apt install can-utils
+pip install python-can
+
+抓包：
+candump can0
+
+查询电机ID82
+cansend can0 7FF#FFFF0082
+回例：
+can0  7FF   [4]  FF FF 00 82
+can0  7FF   [5]  FF FF 01 02 01
+
+
+电机力位混控模式：
+  can0  004   [2]  E1 17    
+  can0  004   [6]  A0 17 00 00 01 F4
+  kt：扭矩系数
+  can0  004   [2]  E1 18
+  can0  004   [6]  A0 18 00 00 00 32
+  kp：力位混控0～50
+  can0  004   [2]  E1 19
+  can0  004   [6]  A0 19 FB 1E 04 E2
+  kd：力位混控64286～1250
+  can0  00B   [2]  E1 17
+  can0  00B   [6]  A0 17 00 00 01 F4
+  can0  00B   [2]  E1 18
+  can0  00B   [6]  A0 18 00 00 00 32
+
+
+
+
+
+
+设置电机零点03
+电机ID[高八位低八位] [00:表示控制器发送] [03:设置零点] [有则偏置，偏置角度*100]
+cansend can0 7FF#02010003
+回例：
+can0  7FF   [4]  02 01 00 03
+03成功，00失败
+
+
+位置模式测试：
+cansend can0 0201#20000000007D0191
+
+0201#
+001|0 0000 0000 0000 ...  000|0 0000 0111 1101 00|00 0001 1001 00|01
+20 00 00 00 00 7D 01 91
+
+
+
+5rad:
+0 | 1000 0001 0100 | 0000000000000000000
+814
+28 14 00 00 00 7D 01 91
+
+0.1rad:
+0 01111011100110011001100110011010
+27 B9 99 99 A0 7D 01 91
+
+
+
+cansend can0 00D#20 3D B1 9B 44 00 7D 01 91
+
+cansend can0 00D#27 F0 00 00 00 00 7D 01 91
+
+cangen can0 -g 300 -I 00D -L 8 -D 203DB19B44007D0191
+0 1000 0011 1110 00
+
+cangen can0 -g 300 -I 004 -L 8 -D 27B99999A07D0191
+
+cangen can0 -g 300 -I 004 -L 8 -D 283E0000007D0191
+
+
+30  10
+cangen can0 -g 300 -I 004 -L 8 -D 283E000000190191 -n 20
+cangen can0 -g 300 -I 004 -L 8 -D 2000000000190191 -n 20
+
+
+
+cangen can0 -g 200 -I 004 -L 8 -D 2000000000190191 -n 20
+010|0 00|01| 0 10000001 01000000000000000000000  | 00 64
+
+20 7F FF 7F F8
+
+
+速度控制模式
+cangen can0 -g 300 -I 004 -L 7 -D 4140A000000064 -n 20
+
+5RPM
+4140A000000064
+
+
+30
+001 0 1000 0011 1110 0000 0000 0000 0000 000
+28 3E 00 
+
+110 0100 0000 00 01
+001 0 10000011 11100000000000000000000 000 0000 0110 01000000 0110 010001
+
+电机控制参数查询指令
+cansend can0 004#E001
+111|0 0000 0000 00 01
+
+
+40 41 EF FF 2C FF FB 6A
+010 0 0000 | 0100 0001 1110 1111 1111 1111 0010 1100 | 1111 1111 1111 1011 | 0110 1010
+
+增加service进行控制应该如何修改代码？
+将发布代码和service的server代码分开以便阅读，同时也要增加client端代码；
+service要求实现功能：可指定控制对象进行+-角度（单位：度）运行，或直接输入期望位置；可设置期望运行速度（单位RPM，上下限最大+-50RPM，代码中可配置各类参数）；
+并增加launch启动代码同时拉起多个新终端，每个新终端先source install/setup.bash,第一个终端运行pubnode_motorjs和server代码；第二个终端运行candump can0监控can0数据流；第三个运行上层代码,查看info信息；第四个 待运行发送ROS2控制请求信息。
+编写好代码后重新检查代码，对比手册验证逻辑是否正确，尤其是数据、单位转换。
+
+
+0 0000| 0000 0000 |0000 0000| 0000 0000 |000 /0 0000 | 0000 0000 | 00 / 00 0000 | 0000 00/00 |
+0	1		2	3		4	5		6		7
+
+不要再胡说了，位置控制指令按以下要求更正，
+控制指令总共8字节
+第一字节的高3bit（Byte0 [7‑5]）：‘000：力控混合模式，001：伺服位置控制模式指令，002伺服速度控制模式指令’
+Byte0 [4‑0]|Byte1|Byte2|Byte3|Byte4[7-5]: 期望位置float32
+Byte4 [4‑0]|Byte5|Byte6[7-6]|: 期望速度uint15
+Byte6[5-0]|Byte7[7-2]| : 电流阈值uint12
+Byte7[1-0]| : 报文返回状态uint2
+
+
+参照此例和手册修改encos_joint_driver.cpp，更正伺服速度模式 + 力位混控模式代码，给出修改后完整代码
+
+============================================================
+
+# 1. 完全默认：YAML 里怎么写就怎么跑
+ros2 launch encos_driver encos_joint.launch.py
+
+# 2. 实验数据放特定目录（只覆盖路径）
+ros2 launch encos_driver encos_joint.launch.py \
+  db_path:=/data/exp001/joint.db
+
+# 3. 临时开启 CSV 双写（分析工具要求实时 CSV 时）
+ros2 launch encos_driver encos_joint.launch.py \
+  enable_csv:=true \
+  csv_path:=/data/exp001/joint.csv
+
+# 4. 想调 COMMIT 频率或批大小 → 不改 launch，改 YAML
+vim src/encos_driver/config/collector_params.yaml
+# 改 flush_interval_ms: 100
+colcon build --packages-select encos_driver --symlink-install   # 或直接 source build 后 launch
+
+-------------------------------------------------------------
+命令从 SQLite 导出
+sqlite3 data_collect/encos_joint_data/joint_data.db -csv -header "SELECT stamp_ns,joint_name,position,velocity,effort FROM joint_samples" > data_collect/joint_data.csv
+  
+------------------------------------------------------------- 
+运行验证
+cd ~/your_ws
+colcon build --symlink-install --packages-select encos_driver
+source /opt/ros/humble/setup.bash & source install/setup.bash
+
+ros2 launch encos_driver encos_joint.launch.py
+# 免密 sudo 场景：
+# ros2 launch encos_driver encos_joint.launch.py sudo_cmd:='sudo -n'
+
+------------------------------------------------------------- 
+
+ls -lh ~/.ros/encos_joint_data/
+# joint_data.db  joint_data.db-wal  joint_data.db-shm（运行时存在，退出后 wal 会 checkpoint）
+
+sqlite3 ~/.ros/encos_joint_data/joint_data.db "PRAGMA journal_mode;"
+# wal
+
+sqlite3 ~/.ros/encos_joint_data/joint_data.db \
+  "SELECT joint_name, COUNT(*), MIN(stamp_ns), MAX(stamp_ns) FROM joint_samples GROUP BY joint_name;"
+
+sqlite3 ~/.ros/encos_joint_data/joint_data.db \
+  "SELECT * FROM joint_samples ORDER BY id DESC LIMIT 10;"
+
+------------------------------------------------------------- 
+pandas 直接读库
+import sqlite3, pandas as pd
+con = sqlite3.connect('/home/you/.ros/encos_joint_data/joint_data.db')
+df = pd.read_sql_query("SELECT * FROM joint_samples", con)
+df['t'] = pd.to_datetime(df['stamp_ns'], unit='ns')
+
+
+source /opt/ros/humble/setup.bash
+ros2 run plotjuggler plotjuggler
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

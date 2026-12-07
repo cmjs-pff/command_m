@@ -68,8 +68,45 @@ WorkSpace --- 自定义的工作空间。
 
 
 // =======================硬件======================= //
-xrandr --output DP-1 --brightness 0.8
 
+xrandr --output DP-1 --brightness 0.8    # 调节ubuntu显示器亮度
+
+// =======================软件包======================= //
+// ————————————————————plotjuggler——————————————————— //
+绘图 plotjuggler
+# 建议先更新软件列表
+sudo apt update
+
+# 安装 PlotJuggler 及其 ROS 2 插件
+sudo apt install ros-humble-plotjuggler-ros
+
+# 启动
+ros2 run plotjuggler plotjuggler
+
+
+
+// =======================git======================= //
+// ————————————————————git分支操作——————————————————— //
+创建与切换
+    git branch <分支名>：创建新分支，但不会自动切换过去，当前仍停留在原分支。
+    git checkout <分支名> 或 git switch <分支名>：切换到已有分支，HEAD 指针随之移动。
+    git checkout -b <分支名> 或 git switch -c <分支名>：创建并立即切换到新分支，是最常用的组合操作。
+
+查看与筛选
+    git branch：列出本地分支，带 * 号的是当前所在分支。
+
+    git branch -v：列出分支的同时显示每个分支最后一次提交的信息。
+
+    git branch --merged / --no-merged：筛选出已合并或尚未合并到当前分支的分支，便于清理。
+
+合并
+    先 git checkout main 切换回目标分支，再 git merge <要合并的分支>。
+    如果目标分支没有新提交，Git 会执行“快进合并”，直接移动指针；否则可能产生合并提交，需要解决冲突。
+
+删除与重命名
+    git branch -d <分支名>：删除已合并的分支。若分支包含未合并的工作，Git 会拒绝删除。
+    git branch -D <分支名>：强制删除未合并的分支（会丢失该分支独有的提交）。
+    git branch -m <旧名> <新名>：重命名分支。
 
 
 

@@ -1,0 +1,75 @@
+# 仅在当前终端生效
+
+source install/setup.bash   
+
+# 所有终端均生效
+
+echo "source ~/yahboomcar_ws/install/setup.bash" >> ~/.bashrc   
+
+
+
+ros2 pkg create <package_name> --build-type <build-type> --dependencies <dependencies> --node-name <node-name>
+pkg：表示功能包相关的功能；
+
+create：表示创建功能包；
+
+package_name：必须项：新建功能包的名字；
+
+build-type：必须项：表示新创建的功能包是C++还是Python的，如果使用C++或者C，那这里就跟ament_cmake，如果使用Python，就跟ament_python；
+
+dependencies：可选项:表示功能包的依赖项，C++功能包需包含rclcpp，Python功能包需包含rclpy ,还有其它需要的依赖；
+
+node-name：可选项:可执行程序的名称，会自动生成对应的源文件并生成配置文件；
+
+ros2 pkg create pkg_helloworld_cpp --build-type ament_cmake --dependencies rclcpp --node-name helloworld 
+
+
+WorkSpace --- 自定义的工作空间。
+
+    |--- build：存储中间文件的目录，该目录下会为每一个功能包创建一个单独子目录。
+
+    |--- install：安装目录，该目录下会为每一个功能包创建一个单独子目录。
+
+    |--- log：日志目录，用于存储日志文件。
+
+    |--- src：用于存储功能包源码的目录。
+
+        |-- C++功能包
+
+            |-- package.xml：包信息，比如:包名、版本、作者、依赖项。
+
+            |-- CMakeLists.txt：配置编译规则，比如源文件、依赖项、目标文件。
+
+            |-- src：C++源文件目录。
+
+            |-- include：头文件目录。
+
+            |-- msg：消息接口文件目录。
+
+            |-- srv：服务接口文件目录。
+
+            |-- action：动作接口文件目录。
+
+        |-- Python功能包
+
+            |-- package.xml：包信息，比如:包名、版本、作者、依赖项。
+
+            |-- setup.py：与C++功能包的CMakeLists.txt类似。
+
+            |-- setup.cfg：功能包基本配置文件。
+
+            |-- resource：资源目录。
+
+            |-- test：存储测试相关文件。
+
+            |-- 功能包同名目录：Python源文件目录。
+
+
+
+
+// =======================硬件======================= //
+xrandr --output DP-1 --brightness 0.8
+
+
+
+

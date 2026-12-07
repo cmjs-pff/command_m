@@ -1,8 +1,8 @@
 1.监控发送错误数
-2.力位混控模式
 watch -n 0.2 'ip -details link show can0 | grep -E "state|berr-counter"'
 
 
+2.力位混控模式
 # ① source ROS 系统
 source /opt/ros/humble/setup.bash
 
@@ -262,6 +262,19 @@ source /opt/ros/humble/setup.bash & source install/setup.bash
 ros2 launch encos_driver encos_joint.launch.py
 # 免密 sudo 场景：
 # ros2 launch encos_driver encos_joint.launch.py sudo_cmd:='sudo -n'
+
+
+
+----------------------------
+ros2 service call /joint_control encos_driver/srv/JointControl "{motor_id: 4, control_mode: 0, target_deg: 0.0, kp: 50.0, kd: 2, feed_torque_nm: 0, target_vel_radps: 2}"
+
+ros2 service call /joint_control encos_driver/srv/JointControl "{motor_id: 4, control_mode: 1, is_relative: false, target_deg: 0.0, speed_rpm: 20.0}"
+
+ros2 service call /joint_control encos_driver/srv/JointControl "{motor_id: 4, control_mode: 2, speed_rpm: 2.0}"
+
+
+
+----------------------------
 
 ------------------------------------------------------------- 
 
